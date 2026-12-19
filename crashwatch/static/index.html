@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>CrashWatch</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#0f1216;--panel:#171b21;--line:#262c35;--text:#e6e9ee;--muted:#8b95a3;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--acc:#4c9aff}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;font-weight:600}
+.pill{padding:2px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.pill.ok{color:var(--ok);border-color:#23542e}.pill.bad{color:var(--bad);border-color:#6b2420}.pill.warn{color:var(--warn);border-color:#5c4613}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{background:none;border:1px solid transparent;color:var(--muted);padding:6px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{color:var(--text);border-color:var(--line);background:#1f242c}
+main{padding:18px 20px;max-width:1500px;margin:0 auto}
+section{display:none}section.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.card .k{color:var(--muted);font-size:12px}.card .v{font-size:22px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.card .s{color:var(--muted);font-size:12px}
+h2{font-size:15px;margin:22px 0 10px;font-weight:600}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+td,th{padding:5px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+th{color:var(--muted);font-weight:500;background:#1a1f26}
+tr.click{cursor:pointer}tr.click:hover{background:#1d232b}
+.sev-critical,.sev-high{color:var(--bad)}.sev-warning{color:var(--warn)}.sev-info{color:var(--muted)}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:10px}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.chart .title{font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+.chart canvas{width:100%;height:150px;display:block}
+.btn{background:var(--acc);color:#fff;border:0;padding:9px 16px;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:#2a313b}
+.muted{color:var(--muted)}
+pre{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.45 Consolas,monospace}
+.sw{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input,select{background:#11151a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
+.small{font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>CrashWatch</h1>
+  <span id="mon" class="pill">...</span>
+  <span id="adm" class="pill">...</span>
+  <span id="gm" class="pill">...</span>
+  <nav id="nav">
+    <button data-t="ov" class="on">Uebersicht</button>
+    <button data-t="hw">Hardware</button>
+    <button data-t="game">Spiel</button>
+    <button data-t="ev">Ereignisse</button>
+    <button data-t="an">Auffaelligkeiten</button>
+    <button data-t="cr">Abstuerze</button>
+    <button data-t="ex">Export</button>
+  </nav>
+</header>
+<main>
+<section id="ov" class="on">
+  <div class="grid" id="cards"></div>
+  <h2>Letzte 15 Minuten <span class="muted small">(alle Graphen gleiche Zeitachse, lokale Zeit)</span></h2>
+  <div class="charts" id="livecharts"></div>
+</section>
+<section id="hw">
+  <h2>Sensoren live</h2><div class="row"><input id="hwf" placeholder="Filter, z. B. temp, 12V, gpu0"><span class="muted small" id="hwn"></span></div>
+  <table id="hwt" style="margin-top:8px"></table>
+  <h2>Laufwerks-Gesundheit (SMART/Zuverlaessigkeit)</h2><table id="sht"></table>
+  <h2>Nicht verfuegbare Sensoren</h2><table id="avt"></table>
+</section>
+<section id="game">
+  <div class="grid" id="gcards"></div>
+  <h2>Spielsitzungen</h2><table id="sest"></table>
+</section>
+<section id="ev">
+  <div class="row"><label><input type="checkbox" id="evsig" checked> nur wichtige (Signale + Fehler)</label></div>
+  <table id="evt" style="margin-top:8px"></table>
+</section>
+<section id="an"><table id="ant"></table></section>
+<section id="cr">
+  <table id="crt"></table>
+  <div id="crd" style="display:none">
+    <div class="row" style="margin-top:16px"><h2 id="crh" style="margin:0"></h2><button class="btn sec" id="cropen">Ordner oeffnen</button></div>
+    <div class="charts" id="crcharts" style="margin-top:10px"></div>
+    <h2>Analyse</h2><pre id="crtxt"></pre>
+  </div>
+  <h2>Unsaubere Neustarts laut Windows-Ereignisprotokoll <span class="muted small">(auch von vor CrashWatch, ohne Messwerte)</span></h2><table id="hist"></table>
+  <h2>Vergleich ueber alle Abstuerze</h2><pre id="cmp"></pre>
+</section>
+<section id="ex">
+  <h2>GENERATE FULL DIAGNOSTIC BUNDLE</h2>
+  <p class="muted">Erstellt ein ZIP mit allen Daten fuer eine externe Auswertung (z. B. Sprachmodell oder manuelle Analyse). Benutzername, PC-Name, Profilpfade und Seriennummern werden standardmaessig anonymisiert.</p>
+  <div class="row"><button class="btn" id="exb">Diagnose-Bundle erstellen</button><button class="btn sec" id="exo">Export-Ordner oeffnen</button><button class="btn sec" id="rep">Tagesbericht oeffnen</button></div>
+  <pre id="exr" style="margin-top:12px">-</pre>
+</section>
+</main>
+<script>
+const TOKEN="__TOKEN__";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const J=async u=>(await fetch(u)).json();
+const P=async u=>(await fetch(u+(u.includes("?")?"&":"?")+"token="+TOKEN,{method:"POST"})).json();
+const f=(v,d=0,u="")=>v==null||v===""?"–":(+v).toFixed(d)+u;
+const lt=s=>new Date(s).toLocaleString("de-DE");
+let tab="ov";
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===tab));refresh(true)});
+
+const COLORS=["#4c9aff","#f0883e","#3fb950","#d2a8ff","#f85149","#e3b341"];
+const CHARTS=[
+ {t:"Temperatur (C)",k:["cpu_temp_c","gpu0_temp_c","gpu0_hotspot_c","acpi_thermal_zone_c"]},
+ {t:"Auslastung (%)",k:["cpu_load_pct","gpu0_load_pct","game_gpu_pct"],max:100},
+ {t:"Speicher (%)",k:["ram_pct","commit_pct","gpu0_vram_pct"],max:100},
+ {t:"Takt (MHz)",k:["cpu_clock_avg_mhz","cpu_clock_max_mhz","gpu0_clock_core_mhz"]},
+ {t:"Leistung (W)",k:["gpu0_power_w","cpu_package_power_w"]},
+ {t:"Spiel-Speicher (MB)",k:["game_private_mb","game_vram_mb"]},
+ {t:"12V-Schiene (V)",k:["rail_12v"]},
+ {t:"Hard Faults/s, DPC %",k:["hard_faults_ps","cpu_dpc_pct"]},
+];
+function ensureCharts(host,id){
+  if(host.dataset.built===id) return;
+  host.innerHTML=CHARTS.map((c,i)=>`<div class="chart"><div class="title" id="${id}t${i}">${esc(c.t)}</div><canvas id="${id}c${i}"></canvas></div>`).join("");
+  host.dataset.built=id;
+}
+function draw(id,data,mark){
+  const t=(data.t||[]).map(x=>Date.parse(x));
+  if(!t.length) return;
+  const t0=Math.min(...t),t1=Math.max(...t,(mark||0));
+  CHARTS.forEach((c,i)=>{
+    const cv=document.getElementById(id+"c"+i); if(!cv) return;
+    const keys=c.k.filter(k=>data[k]);
+    const title=document.getElementById(id+"t"+i);
+    title.innerHTML=esc(c.t)+" "+keys.map((k,j)=>{const a=data[k];let last=null;for(let x=a.length-1;x>=0;x--)if(a[x]!=null){last=a[x];break}
+      return `<span><span class="sw" style="background:${COLORS[j]}"></span>${esc(k)} ${last==null?"–":(+last).toFixed(1)}</span>`}).join("")+(keys.length?"":" <span>keine Daten (Sensor fehlt)</span>");
+    const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;
+    const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+    let lo=Infinity,hi=-Infinity;keys.forEach(k=>data[k].forEach(v=>{if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}));
+    if(!isFinite(lo)){return}
+    if(c.max){lo=0;hi=Math.max(hi,c.max)} else {const pad=(hi-lo)*0.1||1;lo-=pad;hi+=pad}
+    const L=38,R=6,T=6,B=18,X=x=>L+(x-t0)/((t1-t0)||1)*(W-L-R),Y=v=>T+(1-(v-lo)/((hi-lo)||1))*(H-T-B);
+    g.strokeStyle="#262c35";g.fillStyle="#8b95a3";g.font="10px Segoe UI";g.lineWidth=1;
+    for(let j=0;j<=3;j++){const v=lo+(hi-lo)*j/3,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(v.toFixed(hi-lo<10?1:0),2,y+3)}
+    for(let j=0;j<=4;j++){const x=t0+(t1-t0)*j/4;g.fillText(new Date(x).toLocaleTimeString("de-DE"),Math.min(X(x)-20,W-50),H-4)}
+    keys.forEach((k,j)=>{g.strokeStyle=COLORS[j];g.lineWidth=1.4;g.beginPath();let pen=false;
+      data[k].forEach((v,n)=>{if(v==null){pen=false;return}const x=X(t[n]),y=Y(v);pen?g.lineTo(x,y):g.moveTo(x,y);pen=true});g.stroke()});
+    if(mark){g.strokeStyle="#f85149";g.setLineDash([4,3]);g.beginPath();g.moveTo(X(mark),T);g.lineTo(X(mark),H-B);g.stroke();g.setLineDash([])}
+  });
+}
+function card(k,v,s,cls){return `<div class="card"><div class="k">${esc(k)}</div><div class="v ${cls||""}">${v}</div><div class="s">${s||""}</div></div>`}
+function tcls(v,w,b){return v==null?"":v>=b?"sev-high":v>=w?"sev-warning":""}
+let st=null;
+async function refresh(force){
+  st=await J("/api/status");const L=st.last||{};
+  $("#mon").textContent=st.monitoring?"Monitoring aktiv":"Monitoring steht";$("#mon").className="pill "+(st.monitoring?"ok":"bad");
+  $("#adm").textContent=st.admin?"Admin":"ohne Admin (eingeschraenkt)";$("#adm").className="pill "+(st.admin?"ok":"warn");
+  $("#gm").textContent=st.game?("Spiel: "+st.game.game):"kein Spiel";$("#gm").className="pill "+(st.game?"ok":"");
+  if(tab==="ov"){
+    const up=st.pc_uptime_s,h=Math.floor(up/3600),m=Math.floor(up%3600/60);
+    let disks=Object.keys(L).filter(k=>/lhm_.*temperature/.test(k)).map(k=>f(L[k],0,"C")).join(" / ");
+    $("#cards").innerHTML=[
+      card("PC-Laufzeit",`${h} h ${m} min`,"Monitor seit "+esc(st.monitor_started_local)),
+      card("CPU-Temperatur",f(L.cpu_temp_c,1," C"),L.cpu_temp_c==null?"braucht LibreHardwareMonitor":"Tctl/Tdie",tcls(L.cpu_temp_c,85,92)),
+      card("GPU-Temperatur",f(L.gpu0_temp_c,0," C"),"Hotspot "+f(L.gpu0_hotspot_c,0," C"),tcls(L.gpu0_temp_c,80,86)),
+      card("CPU-Last",f(L.cpu_load_pct,0," %"),"Takt "+f(L.cpu_clock_avg_mhz,0," MHz")),
+      card("GPU-Last",f(L.gpu0_load_pct,0," %"),f(L.gpu0_power_w,0," W")+" / "+f(L.gpu0_power_limit_w,0," W")),
+      card("RAM",f(L.ram_pct,0," %"),"Commit "+f(L.commit_pct,0," %"),tcls(L.ram_pct,85,92)),
+      card("VRAM",f(L.gpu0_vram_pct,0," %"),f(L.gpu0_vram_used_mb,0)+" / "+f(L.gpu0_vram_total_mb,0)+" MB",tcls(L.gpu0_vram_pct,90,95)),
+      card("Laufwerke",disks||"–",disks?"NVMe-Temperaturen":"braucht LibreHardwareMonitor"),
+      card("Abstuerze erfasst",st.crash_count,st.last_crash?("zuletzt "+esc(st.last_crash.time_local)):"noch keiner",st.crash_count?"sev-high":""),
+      card("Auffaelligkeiten",Object.entries(st.anomaly_counts).map(([k,v])=>k+": "+v).join(", ")||"0",st.last_anomaly?esc(st.last_anomaly.component+": "+st.last_anomaly.explanation.slice(0,80)):""),
+      card("Messintervall",f(st.interval_s,0," s"),"Monitor: "+f(st.own.cpu_pct,2," % CPU")+", "+f(st.own.rss_mb,0," MB")),
+    ].join("");
+    ensureCharts($("#livecharts"),"live");draw("live",await J("/api/series?minutes=15"));
+  }
+  if(tab==="hw"){
+    const h=await J("/api/hardware");const filt=($("#hwf").value||"").toLowerCase();
+    const rows=[];["hw","gpu","disk","raw"].forEach(sec=>Object.entries(h[sec]||{}).forEach(([k,v])=>{if(!filt||k.toLowerCase().includes(filt))rows.push([sec,k,v])}));
+    $("#hwn").textContent=rows.length+" Werte";
+    $("#hwt").innerHTML="<tr><th>Quelle</th><th>Sensor</th><th>Wert</th></tr>"+rows.map(r=>`<tr><td class="muted">${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("");
+    const sh=h.storage_health||[];
+    $("#sht").innerHTML="<tr><th>Laufwerk</th><th>Bus</th><th>Zustand</th><th>Temp</th><th>Verschleiss</th><th>Lesefehler unkorr.</th><th>Schreibfehler unkorr.</th><th>Betriebsstunden</th></tr>"+
+      sh.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.bus)}</td><td>${esc(d.health)}</td><td>${f(d.temperature_c,0," C")}</td><td>${f(d.wear_pct,0," %")}</td><td>${esc(d.read_errors_uncorrected??"–")}</td><td>${esc(d.write_errors_uncorrected??"–")}</td><td>${esc(d.power_on_hours??"–")}</td></tr>`).join("");
+    $("#avt").innerHTML=Object.entries(h.availability).filter(([k,v])=>v!=="ok").map(([k,v])=>`<tr><td>${esc(k)}</td><td class="muted">${esc(v)}</td></tr>`).join("");
+  }
+  if(tab==="game"){
+    const g=st.game,gl=st.game_live||{};
+    $("#gcards").innerHTML=[
+      card("The Division / Spiel",g?esc(g.game):"nicht erkannt",g?("PID "+g.pid+(g.auto_detected?" (automatisch erkannt)":"")):"wartet auf Spielstart",g?"":"muted"),
+      card("Spiel-Laufzeit",g?Math.floor(gl.game_uptime_s/60)+" min":"–",g?"seit "+lt(g.start_utc):""),
+      card("CPU (Spiel)",f(gl.game_cpu_pct,1," %"),"Threads "+(gl.game_threads??"–")+", Handles "+(gl.game_handles??"–")),
+      card("RAM (Spiel)",f(gl.game_private_mb,0," MB"),"Working Set "+f(gl.game_working_set_mb,0," MB")),
+      card("GPU (Spiel)",f(gl.game_gpu_pct,0," %"),"VRAM "+f(gl.game_vram_mb,0," MB")),
+      card("Reagiert",gl.game_hung?"NEIN":(g?"ja":"–"),"",gl.game_hung?"sev-high":""),
+    ].join("");
+    const ses=await J("/api/sessions");
+    $("#sest").innerHTML="<tr><th>Start</th><th>Spiel</th><th>Dauer</th><th>Ende</th><th>Absturz</th><th>max GPU C</th><th>max GPU W</th><th>max VRAM %</th></tr>"+
+      ses.map(s=>{const st_=s.stats||{};return `<tr><td>${lt(s.start_utc)}</td><td>${esc(s.game)}</td><td>${s.duration_s?Math.round(s.duration_s/60)+" min":"–"}</td><td>${esc(s.outcome)} ${esc(s.exit_desc||"")}</td><td class="${s.crashed?"sev-high":""}">${s.crashed?"ja":"nein"}</td><td>${f((st_.gpu_temp_c||{}).max)}</td><td>${f((st_.gpu_power_w||{}).max)}</td><td>${f((st_.vram_pct||{}).max)}</td></tr>`}).join("");
+  }
+  if(tab==="ev"){
+    const ev=await J("/api/events?limit=500"+($("#evsig").checked?"&only=signals":""));
+    $("#evt").innerHTML="<tr><th>Zeit</th><th>Stufe</th><th>Quelle</th><th>ID</th><th>Signal</th><th>Meldung</th></tr>"+
+      ev.map(e=>`<tr><td>${lt(e.time_utc)}</td><td class="sev-${e.level_num<=2?"high":e.level_num==3?"warning":"info"}">${esc(e.level)}</td><td>${esc(e.provider)}</td><td>${e.event_id}</td><td>${esc(e.signal||"")}</td><td class="small">${esc((e.message||"").slice(0,300))}</td></tr>`).join("");
+  }
+  if(tab==="an"){
+    const a=await J("/api/anomalies");
+    $("#ant").innerHTML="<tr><th>Zeit</th><th>Schwere</th><th>Kategorie</th><th>Komponente</th><th>Werte</th><th>Erklaerung</th><th>Konfidenz</th></tr>"+
+      a.map(x=>`<tr><td>${lt(x.time_utc)}</td><td class="sev-${x.severity}">${x.severity}</td><td>${esc(x.category)}</td><td>${esc(x.component)}</td><td class="small">${esc(JSON.stringify(x.values))}</td><td class="small">${esc(x.explanation)}</td><td>${esc(x.confidence)}</td></tr>`).join("");
+  }
+  if(tab==="cr"&&force){
+    const c=await J("/api/crashes");
+    $("#crt").innerHTML="<tr><th>Zeit</th><th>Typ</th><th>Spiel</th><th>Wahrscheinlichste Erklaerung</th><th>Status</th></tr>"+
+      (c.length?c.map(x=>`<tr class="click" data-id="${esc(x.crash_id)}"><td>${esc(x.time_local)}</td><td class="sev-high">${esc((x.types||[]).join(", "))}</td><td>${esc(x.game||"–")}</td><td>${esc(x.top_hypothesis||"(Analyse laeuft)")}</td><td>${esc(x.status)}</td></tr>`).join(""):'<tr><td colspan="5" class="muted">Noch kein Absturz erfasst.</td></tr>');
+    document.querySelectorAll("#crt tr.click").forEach(r=>r.onclick=()=>openCrash(r.dataset.id));
+    const cmp=await J("/api/compare");const hs=cmp.historical_unclean_shutdowns||[];
+    $("#hist").innerHTML="<tr><th>Zeit (letzter Lebenszeitpunkt)</th><th>Art</th><th>Bugcheck</th><th>Power-Taste</th><th>Ereignisse 15 min davor</th></tr>"+
+      (hs.length?hs.slice().reverse().map(h=>`<tr><td>${esc(h.time_local)}</td><td class="sev-high">${esc(h.type)}</td><td>${esc(h.bugcheck_hex)} ${esc(h.bugcheck_name||"")}</td><td>${h.power_button?"ja":"nein"}</td><td class="small">${esc(h.events_15min_before.slice(0,5).map(e=>e.provider+" "+e.id+(e.app?" "+e.app:"")).join("; ")||"–")}</td></tr>`).join(""):'<tr><td colspan="5" class="muted">keine</td></tr>');
+    const c2={...cmp};delete c2.historical_unclean_shutdowns;$("#cmp").textContent=JSON.stringify(c2,null,1);
+  }
+}
+async function openCrash(id){
+  const d=await J("/api/crash?id="+encodeURIComponent(id));
+  $("#crd").style.display="block";$("#crh").textContent=id;$("#crtxt").textContent=d.analysis_text||"(Analyse wird nach dem Nachlauf erstellt)";
+  const m={t:[...(d.pre.t||[]),...(d.post.t||[])]};
+  new Set([...Object.keys(d.pre),...Object.keys(d.post)]).forEach(k=>{if(k==="t")return;m[k]=[...(d.pre[k]||(d.pre.t||[]).map(()=>null)),...(d.post[k]||(d.post.t||[]).map(()=>null))]});
+  ensureCharts($("#crcharts"),"crash");draw("crash",m,Date.parse(d.summary.time_utc));
+  $("#cropen").onclick=()=>P("/api/open?id="+encodeURIComponent(id));
+}
+$("#exb").onclick=async()=>{$("#exr").textContent="Erstelle Bundle ... (kann 10-60 s dauern)";const r=await P("/api/export");$("#exr").textContent=r.error?("Fehler: "+r.error):("Fertig:\n"+r.path+"\n"+r.size_mb+" MB\n\nDiese ZIP-Datei in einer Analyseumgebung oeffnen und fragen: 'Lies AI_ANALYSIS_README.txt und finde die Absturzursache.'")};
+$("#exo").onclick=()=>P("/api/open?what=exports");
+$("#rep").onclick=()=>P("/api/report");
+$("#hwf").oninput=()=>refresh();$("#evsig").onchange=()=>refresh();
+refresh(true);setInterval(()=>{if(!document.hidden&&tab!=="cr")refresh()},2000);
+</script>
+</body>
+</html>
